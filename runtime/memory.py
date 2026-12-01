@@ -40,6 +40,16 @@ def default_summarizer(msgs: list[dict]) -> str:
     return "；".join(uniq) if uniq else "（这段没什么要紧的）"
 
 
+def _norm_fact(s: str) -> str:
+    """把"同一条事实"的两种写法归成一个键。
+
+    摘要里的条目带"用户说："前缀，原文里没有；末尾还可能差一个标点。
+    只做这一层规范化，不去标点以外的语义——过度的模糊匹配会把两件事并成一件。
+    """
+    s = re.sub(r"^(用户说|他说|她说)[：:]\s*", "", s.strip())
+    return s.strip(" ；。，,.")
+
+
 def _summary_text(s) -> str:
     """摘要可能是新结构（dict）也可能是旧数据（str）。读的时候统一成文本。"""
     if isinstance(s, dict):
@@ -145,13 +155,19 @@ class Memory:
         if not q:
             return []
 
-        clauses: list[str] = []
+        # 候选带上来源：压缩后"最近 keep_recent 条原文"同时也在这条摘要的
+        # covered_seq 里，同一条事实会有两份（摘要的概括 + 原文）。
+        # 2026-12-01（P6）：按规范化文本去重，重复时优先返回原文那条
+        #（更具体、可核对），否则一次 limit=3 的召回会被同一件事占掉两格。
+        clauses: list[tuple[str, str]] = []
         for s in self.summaries:
-            clauses.extend([c for c in _summary_text(s).split("；") if c.strip()])
-        clauses.extend([m["text"] for m in self.raw])
+            for c in _summary_text(s).split("；"):
+                if c.strip():
+                    clauses.append(("summary", c))
+        clauses.extend(("raw", m["text"]) for m in self.raw)
 
         scored = []
-        for s in clauses:
+        for kind, s in clauses:
             # 2026-12-01 修（P4）：只排除"当前这一条"，用整句相等。
             # 以前这里还有 `query in s or s in query`，本意是挡"自己检到自己"，
             # 代价是：候选句是查询的子串时被误杀——"明天要去体检" 召不回
@@ -161,9 +177,18 @@ class Memory:
                 continue
             hit = q & self._content_chars(s)
             if len(hit) >= 2 and (qb & self._bigrams(s)):
-                scored.append((len(hit), s))
-        scored.sort(key=lambda x: x[0])
-        return [s for _, s in scored[-limit:]]
+                scored.append((len(hit), kind, s))
+
+        # 同一条事实只留一条：分数最高的那一组里，原文优先于摘要。
+        best: dict[str, tuple[int, int, str]] = {}
+        for score, kind, s in scored:
+            key = _norm_fact(s)
+            rank = (score, 1 if kind == "raw" else 0)
+            cur = best.get(key)
+            if cur is None or rank > (cur[0], 1 if cur[1] == "raw" else 0):
+                best[key] = (score, kind, s)
+        ordered = sorted(best.values(), key=lambda x: x[0])
+        return [s for _, _, s in ordered[-limit:]]
 
     def has_earlier(self, text: str, ts: int) -> bool:
         """这条话是不是"之前就记过"（时间更早的同样/包含它的记录）。"""

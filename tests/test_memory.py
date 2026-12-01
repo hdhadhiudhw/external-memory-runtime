@@ -168,3 +168,28 @@ def test_restatement_still_recallable_after_compaction():
         m.add(i, "user", "明天要去体检")
     assert m.raw == []
     assert m.recall("明天要去体检吗？")
+
+
+def test_recall_does_not_return_the_same_fact_twice():
+    """P1 保留的近端原文，同时也在最新摘要的 covered_seq 里——召回不能因此重复。
+
+    2026-12-01（P6）：以前同一条事实会占掉两个召回位（摘要一条 + 原文一条），
+    用户看到的是"它翻来覆去就提那一件事"。
+    """
+    m = Memory(raw_limit=6, keep_recent=4)
+    for i in range(6):
+        m.add(i, "user", "事%d" % i)
+    m.add(6, "user", "第七件")
+    hits = m.recall("第七件那件事后来怎么样了")
+    assert len(hits) >= 1
+    normalized = [h.replace("用户说：", "").strip(" ；。") for h in hits]
+    assert len(set(normalized)) == len(normalized), "同一条事实被返回了两次：%r" % (hits,)
+
+
+def test_recall_prefers_the_verbatim_copy_over_the_summary():
+    """重复时优先给原文那条（更具体、可核对），不要给摘要里的概括。"""
+    m = Memory()
+    m.summaries = [{"text": "用户说：明天要去体检", "covered_seq": [1], "model": "x", "day": 1}]
+    m.raw = [{"seq": 2, "ts": 2, "role": "user", "text": "明天要去体检"}]
+    hits = m.recall("明天要去体检吗？")
+    assert hits == ["明天要去体检"], hits

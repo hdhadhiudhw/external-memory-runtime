@@ -1,5 +1,7 @@
 # external-memory-runtime
 
+[![tests](https://github.com/hdhadhiudhw/external-memory-runtime/actions/workflows/ci.yml/badge.svg)](https://github.com/hdhadhiudhw/external-memory-runtime/actions/workflows/ci.yml)
+
 A small, runnable runtime for **long-running agents**: event-driven waking + layered memory + observability.
 
 Treat the model as a stateless function. This repository puts **who it is / what it remembers / when it should speak** outside the model, and asks one question:

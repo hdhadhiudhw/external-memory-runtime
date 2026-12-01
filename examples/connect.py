@@ -75,7 +75,9 @@ def make_model(cfg: dict, dry: bool = False):
             print(user_text)
             return f"(dry-run, not sent) {user_text[:20]}"
         if not key and not cfg.get("no_key_needed"):
-            return f"(no {key_env} set — run with --dry to inspect the prompt)"
+            # 没 key 就等于发不出去：抛错，让这一次 turn 记为 failed，
+            # 而不是返回一句占位串假装 replied。
+            raise RuntimeError(f"no {key_env} set — use --dry to inspect the prompt")
         body = {
             "model": model,
             "messages": [

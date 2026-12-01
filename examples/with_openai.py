@@ -48,7 +48,8 @@ def build_prompt(memory, user_text: str) -> str:
 
 def http_model(memory, user_text: str, now_ts: int) -> str:
     if not KEY:
-        return "(no OPENAI_API_KEY set — this example only prints the prompt)"
+        # 没 key 不等于"说过"：抛错，让这次 turn 记为 failed。
+        raise RuntimeError("no OPENAI_API_KEY set — this example only renders the prompt")
     body = {
         "model": MODEL,
         "messages": [

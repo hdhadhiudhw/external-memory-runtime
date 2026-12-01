@@ -40,14 +40,26 @@ def default_summarizer(msgs: list[dict]) -> str:
     return "；".join(uniq) if uniq else "（这段没什么要紧的）"
 
 
+def _summary_text(s) -> str:
+    """摘要可能是新结构（dict）也可能是旧数据（str）。读的时候统一成文本。"""
+    if isinstance(s, dict):
+        return str(s.get("text") or "")
+    return str(s)
+
+
 @dataclass
 class Memory:
     profile: dict = field(default_factory=dict)
-    summaries: list[str] = field(default_factory=list)
+    # 2026-12-01：从 list[str] 改成 list[dict]，为了 provenance。
+    # 每条摘要记：text / covered_seq（覆盖了哪几条）/ model（谁压的）/ day（第几天压的）。
+    # covered_seq 是锚点：有它才能回溯"这句话从哪来"，才能换摘要器重算，
+    # 才能在漂移时对账。没有它，摘要就是一段不可审计的文本。
+    summaries: list[dict] = field(default_factory=list)
     raw: list[dict] = field(default_factory=list)
 
     raw_limit: int = 12        # 原文保留条数，超出触发压缩
     compact_chunk: int = 8     # 每次压缩每组的条数，避免一次压太多
+    keep_recent: int = 4       # 压完之后仍保留的近端原文条数（给 recall 用）
 
     # 水位：已纳入摘要的最大记录序号
     watermark_seq: int = 0
@@ -77,13 +89,25 @@ class Memory:
         for i in range(0, len(pending), chunk):
             lines.append(self.summarizer(pending[i:i + chunk]))
         summary = "；".join(x for x in lines if x)
-        self.summaries.append(summary)
+
+        covered = [m["seq"] for m in pending]
+        self.summaries.append({
+            "text": summary,
+            "covered_seq": covered,          # 锚点：这段摘要覆盖了哪几条
+            "model": getattr(self.summarizer, "__name__", "custom"),
+            "day": self.compact_count + 1,   # 第几次压缩（跨天时可换成真实日期）
+        })
         self.compact_count += 1
 
         # 只推进到"这次真正纳入摘要的最后一条"
-        self.watermark_seq = max(m["seq"] for m in pending)
-        # 只删除已纳入摘要的记录；晚到的、同秒的都还在缓冲里等下一轮
-        self.raw = [m for m in self.raw if m["seq"] > self.watermark_seq]
+        self.watermark_seq = max(covered)
+        # 已纳入摘要的记录从缓冲里删除，但保留最近 keep_recent 条做近端上下文：
+        # 2026-12-01 修：以前这里会把 raw 清空，导致"原文只留最近 N 条"名不副实，
+        # 压缩后近端 recall 只能靠摘要，等于把"可查"降成"只记得大意"。
+        unprocessed = [m for m in self.raw if m["seq"] > self.watermark_seq]
+        covered_raw = [m for m in self.raw if m["seq"] <= self.watermark_seq]
+        tail = covered_raw[-self.keep_recent:] if self.keep_recent > 0 else []
+        self.raw = tail + unprocessed
         return summary
 
     # ---------- 检索 ----------
@@ -123,7 +147,7 @@ class Memory:
 
         clauses: list[str] = []
         for s in self.summaries:
-            clauses.extend([c for c in s.split("；") if c.strip()])
+            clauses.extend([c for c in _summary_text(s).split("；") if c.strip()])
         clauses.extend([m["text"] for m in self.raw])
 
         scored = []
@@ -145,7 +169,7 @@ class Memory:
             if m["ts"] < ts and (t in m["text"] or m["text"] in t):
                 return True
         for c in self.summaries:
-            if t in c:
+            if t in _summary_text(c):
                 return True
         return False
 
@@ -170,17 +194,21 @@ class Memory:
             "_seq": self._seq,
             "raw_limit": self.raw_limit,
             "compact_chunk": self.compact_chunk,
+            "keep_recent": self.keep_recent,
         }
 
     @classmethod
     def from_dict(cls, data: dict) -> "Memory":
         m = cls()
         m.profile = data.get("profile") or {}
-        m.summaries = data.get("summaries") or []
+        m.summaries = [s if isinstance(s, dict) else
+                       {"text": str(s), "covered_seq": [], "model": "legacy", "day": 0}
+                       for s in (data.get("summaries") or [])]
         m.raw = data.get("raw") or []
         m.watermark_seq = data.get("watermark_seq") or 0
         m.compact_count = data.get("compact_count") or 0
         m._seq = data.get("_seq") or 0
         m.raw_limit = data.get("raw_limit", m.raw_limit)
         m.compact_chunk = data.get("compact_chunk", m.compact_chunk)
+        m.keep_recent = data.get("keep_recent", m.keep_recent)
         return m

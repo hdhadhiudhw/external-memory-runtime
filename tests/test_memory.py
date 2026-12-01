@@ -24,7 +24,7 @@ def test_late_arriving_message_is_not_lost():
     m.add(150, "user", "C")     # 晚到：ts 比上一条小
     m.add(300, "user", "D")     # 触发压缩
 
-    joined = "".join(m.summaries)
+    joined = "".join(s["text"] for s in m.summaries)
     for fact in ("A", "B", "C", "D"):
         assert fact in joined, "晚到的消息被丢了：%s" % fact
 
@@ -52,11 +52,31 @@ def test_compaction_is_chunked_not_all_at_once():
     assert len(m.summaries) == 1        # 6 条 < 8，一块
 
 
-def test_raw_only_keeps_unprocessed():
-    m = Memory(raw_limit=2, compact_chunk=8)
-    for i in range(3):
-        m.add(i, "user", "m%d" % i)
-    assert all(r["seq"] > m.watermark_seq for r in m.raw)
+def test_raw_keeps_recent_tail_after_compaction():
+    """压缩后必须保留最近 keep_recent 条原文。
+
+    2026-12-01 修：以前压缩会把 raw 清空，`raw_limit=6` 加 7 条后 raw == 0，
+    与"原文只留最近 N 条"的说明不一致，近端 recall 只能靠摘要。
+    """
+    m = Memory(raw_limit=6, compact_chunk=8, keep_recent=4)
+    for i in range(6):
+        m.add(i, "user", "事%d" % i)
+    m.add(6, "user", "第七件")
+    assert m.compact_count == 1
+    assert len(m.raw) == 4, "压缩后应保留 4 条近端原文，实际 %d" % len(m.raw)
+    # 保留的必须真的是"最近"那几条
+    assert [r["text"] for r in m.raw] == ["事3", "事4", "事5", "第七件"]
+
+
+def test_unprocessed_records_are_never_summarized_twice():
+    """晚到的记录仍在缓冲里等下一轮；已经进过摘要的不会二次进摘要。"""
+    m = Memory(raw_limit=3, compact_chunk=8, keep_recent=2)
+    m.add(100, "user", "A")
+    m.add(200, "user", "B")
+    m.add(150, "user", "C")
+    m.add(300, "user", "D")
+    covered = [s for s in m.summaries for s in s["covered_seq"]]
+    assert len(covered) == len(set(covered)), "同一条记录被摘要了两次"
 
 
 def test_stopwords_do_not_kill_useful_recall():
@@ -96,3 +116,26 @@ def test_roundtrip_keeps_watermark():
     assert back.watermark_seq == m.watermark_seq
     assert back.compact_count == m.compact_count
     assert back.summaries == m.summaries
+
+
+def test_summary_carries_provenance():
+    """摘要必须记下覆盖了哪几条、谁压的、第几次压——否则不可审计、不可重算。"""
+    m = Memory(raw_limit=2, compact_chunk=8, keep_recent=0)
+    for i in range(3):
+        m.add(i, "user", "m%d" % i)
+    s = m.summaries[0]
+    assert isinstance(s, dict)
+    assert s["covered_seq"] == [1, 2, 3]
+    assert s["model"]
+    assert s["day"] == 1
+    assert s["text"]
+
+
+def test_legacy_string_summaries_still_load():
+    """旧的状态文件里摘要是字符串，读进来要自动升级成记录，不能崩。"""
+    m = Memory.from_dict({"summaries": ["用户说：旧数据"], "raw": [], "_seq": 3})
+    assert m.summaries[0]["text"] == "用户说：旧数据"
+    assert m.summaries[0]["model"] == "legacy"
+    # 查询句不能是摘要的子串（否则会被"排除自己"挡掉）
+    # 查询句要共享一个二元组（"旧数"），否则只共享单字，召回本来就该是空的
+    assert m.recall("旧数据还在吗") == ["用户说：旧数据"]

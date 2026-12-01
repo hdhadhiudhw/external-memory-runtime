@@ -157,7 +157,13 @@ class Runtime:
 
     # ---------------- 持久化 ----------------
     def to_dict(self) -> dict:
-        return {"memory": self.mem.to_dict(), "scheduler": self.sched.to_dict()}
+        return {
+            "memory": self.mem.to_dict(),
+            "scheduler": self.sched.to_dict(),
+            # 2026-12-01 修：_last_text 以前只活在内存里，
+            # 重启后同一条重复消息会被当成"新内容"塞进 deferred。
+            "last_text": self._last_text,
+        }
 
     def save(self) -> None:
         if not self.state_path:
@@ -169,6 +175,7 @@ class Runtime:
         data, src = load_json_or_prev(self.state_path)
         self.mem = Memory.from_dict(data.get("memory") or {})
         self.sched = Scheduler.from_dict(data.get("scheduler") or {})
+        self._last_text = data.get("last_text")
         return src
 
     # ---------------- 观测 ----------------

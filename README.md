@@ -112,6 +112,22 @@ self.last_wake_ts[key] = ts       # advance only on real delivery
 
 Model errors and channel send failures never advance `last_wake_ts`, never increase the counter, and never block the next retry.
 
+### 2b. A summary is a record, not a string
+
+```python
+# memory.py
+{"text": "…", "covered_seq": [12, 13, 14], "model": "default_summarizer", "day": 3}
+```
+
+`covered_seq` is the anchor: it says *which records this sentence covers*.
+Without it you cannot audit ("where did this claim come from"), cannot recompute
+(swap in a better summariser), and cannot even detect drift. A bare string is
+indistinguishable from a paragraph that quietly diverges from the facts.
+
+Compaction also keeps the last `keep_recent` messages verbatim (default 4).
+Earlier versions emptied `raw` completely, which made the docstring ("raw keeps the
+last N") false and left near-term recall with nothing but the summary.
+
 ### 6. A write leaves either the new state or the old one
 
 `tmp -> flush -> fsync -> keep .prev -> os.replace`.
@@ -243,6 +259,9 @@ Four hard constraints live in [ETHICS.md](ETHICS.md) — not a disclaimer, but c
 · no automated evaluation: memory correctness is checked by hand, no ground truth
 · no concurrent scheduling: the queue is an in-process list, not a durable queue
 · the rule model is dumb: it proves the mechanism, not intelligence
+· duplicate detection is still textual (`same text as last turn`) and only the last
+  text is persisted; a redelivered event that is not the immediately previous message
+  is not detected. An idempotency key (`event_id`) is the right fix and is not done
 ```
 
 ---

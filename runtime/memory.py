@@ -152,7 +152,12 @@ class Memory:
 
         scored = []
         for s in clauses:
-            if s == exclude or query in s or s in query:
+            # 2026-12-01 修（P4）：只排除"当前这一条"，用整句相等。
+            # 以前这里还有 `query in s or s in query`，本意是挡"自己检到自己"，
+            # 代价是：候选句是查询的子串时被误杀——"明天要去体检" 召不回
+            # "明天要去体检吗？"。而引擎在调用前已经把当前消息写进 raw，
+            # 真正挡自己的是 exclude，不是子串规则。
+            if s == exclude:
                 continue
             hit = q & self._content_chars(s)
             if len(hit) >= 2 and (qb & self._bigrams(s)):

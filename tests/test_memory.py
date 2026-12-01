@@ -139,3 +139,32 @@ def test_legacy_string_summaries_still_load():
     # 查询句不能是摘要的子串（否则会被"排除自己"挡掉）
     # 查询句要共享一个二元组（"旧数"），否则只共享单字，召回本来就该是空的
     assert m.recall("旧数据还在吗") == ["用户说：旧数据"]
+
+
+def test_exact_restatement_is_recallable():
+    """事实还在原文里（没被压缩过）时，用原话复述去问，必须能召回。
+
+    2026-12-01（P4）：以前 recall 里有一条 `query in s or s in query` 的跳过规则，
+    导致"明天要去体检"召不回"明天要去体检吗？"——同一条事实能不能被想起来，
+    取决于它有没有被压缩过。这条测试钉住的就是这件事。
+    """
+    m = Memory()
+    m.raw = [{"seq": 1, "ts": 1, "role": "user", "text": "明天要去体检"}]
+    assert m.recall("明天要去体检吗？") == ["明天要去体检"]
+
+
+def test_exclude_only_drops_the_current_message():
+    """exclude 只该排除"当前这条"，不该靠子串猜。"""
+    m = Memory()
+    m.raw = [{"seq": 1, "ts": 1, "role": "user", "text": "明天要去体检"}]
+    assert m.recall("明天要去体检", exclude="明天要去体检") == []
+    assert m.recall("明天要去体检", exclude="") == ["明天要去体检"]
+
+
+def test_restatement_still_recallable_after_compaction():
+    """压缩后（原话进了摘要）用原话复述去问，同样要能召回——两条路径结果必须一致。"""
+    m = Memory(raw_limit=2, keep_recent=0)
+    for i in range(3):
+        m.add(i, "user", "明天要去体检")
+    assert m.raw == []
+    assert m.recall("明天要去体检吗？")

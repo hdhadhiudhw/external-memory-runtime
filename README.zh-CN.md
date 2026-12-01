@@ -9,12 +9,14 @@ English: [README.md](README.md)
 
 > 模型不变、参数不变，只换外部记忆与调度结构，行为能不能跨天保持一致？
 
+它**不是框架**，也**不是一个 Agent 产品**——它是三个失效模式的最小可测版本：记忆会丢、唤醒会吵、"我做了"不一定是真的。
+
 纯标准库，无第三方依赖，**clone 下来就能跑，不需要网络、API key 或数据库**。
 
 ```bash
 git clone <repo> && cd external-memory-runtime
 python -m runtime demo          # 六项自检，全部用合成数据
-python -m pytest                # 56 个测试
+python -m pytest                # 全量测试
 python -m runtime init my-agent -g   # 三问，建一个空白实例
 ```
 
@@ -173,7 +175,7 @@ rt = Runtime(LocalChannel(), CallableModel(respond))
 
 ## 这个 demo 能证明什么 / 不能证明什么
 
-**能证明：** 六条不变量在合成数据上成立，且被 52 个测试盯着；改坏了会红。
+**能证明：** 六条不变量在合成数据上成立，且测试盯着它们；改坏了会红。
 
 **不能证明：**
 - 真实模型下的回答质量 —— demo 用的是确定性规则模型，故意的。

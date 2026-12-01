@@ -9,12 +9,14 @@ Treat the model as a stateless function. This repository puts **who it is / what
 > Same model, same parameters — if only the external memory and scheduling change,
 > can the behaviour stay consistent across days?
 
+It is **not** a framework and **not** an agent product — it is the smallest testable version of three failure modes: memory that gets lost, waking that gets noisy, and "I did it" that is not true.
+
 Pure standard library, no third-party dependencies. **Clone it and run it — no network, no API key, no database.**
 
 ```bash
 git clone <repo> && cd external-memory-runtime
 python -m runtime demo          # six self-checks, synthetic data only
-python -m pytest                # 56 tests
+python -m pytest                # full suite
 python -m runtime init my-agent -g   # three questions, one blank instance
 ```
 
@@ -206,7 +208,7 @@ Base URLs follow each vendor's official docs; if one changes, edit `providers.js
 
 ## What this demo proves / does not prove
 
-**Proves:** the six invariants hold on synthetic data, and 56 tests guard them — break one and the suite goes red.
+**Proves:** the six invariants hold on synthetic data, python -m pytest                # full suite — break one and the suite goes red.
 
 **Does not prove:**
 - answer quality with a real model — the demo uses a deterministic rule model, on purpose;

@@ -165,7 +165,24 @@ rt = Runtime(LocalChannel(), CallableModel(respond))
 Render `memory` as a **stable prefix** (profile + summaries + recalled fragments) so it hits the provider's prompt cache.
 When the prefix changes (say the profile is rewritten), that day's cost jumps.
 
-Runnable examples: [`examples/`](examples/) — one offline, one optional network.
+Runnable examples: [`examples/`](examples/) — offline, config-driven and optional network.
+
+### Using a Chinese model provider
+
+`examples/providers.json` ships ready entries for **DeepSeek, Qwen (DashScope compatible mode),
+Zhipu GLM, Moonshot Kimi, Volcengine Ark and local Ollama**. They all speak the same
+`/chat/completions` shape, so one adapter covers them:
+
+```bash
+python examples/connect.py --list                 # 看有哪些
+python examples/connect.py --dry                  # 只打印要发什么，不联网、不花钱
+set DEEPSEEK_API_KEY=sk-...                       # key 只放环境变量，仓库里没有密钥
+python examples/connect.py --provider deepseek
+```
+
+Base URLs follow each vendor's official docs; if one changes, edit `providers.json`
+(that is what the file is for). Keys are never stored in the repository.
+
 
 ---
 

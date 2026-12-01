@@ -130,6 +130,10 @@ runtime/
 └── cli.py        demo / init / chat / ask
 ```
 
+**接国内模型**：`examples/providers.json` 里已经备好 DeepSeek / 通义千问（兼容模式）/
+智谱 / Kimi / 火山方舟 / 本地 Ollama；`python examples/connect.py --list` 看列表，
+`--dry` 只打印不发送。key 只放环境变量，仓库里没有密钥。
+
 两个刻意的取舍：
 
 - **核心不认识渠道。** 换渠道只实现 `receive / send / mark_read` 三个方法。

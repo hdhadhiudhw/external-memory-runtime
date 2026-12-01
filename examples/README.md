@@ -5,7 +5,18 @@ Two examples, one rule: **the runtime core stays free of model SDKs.**
 | File | Needs network? | What it shows |
 |---|---|---|
 | `callable_model.py` | no | wrap any `text in -> text out` function as a model; memory survives a restart; a failed send is recorded as `failed` |
+| `connect.py` | optional | config-driven provider adapter: DeepSeek / Qwen / Zhipu / Kimi / Ark / Ollama. `--dry` prints the request without sending |
+| `providers.json` | no | the provider table: base_url, model, which env var holds the key |
 | `with_openai.py` | yes (optional) | talk to any OpenAI-compatible endpoint with the standard library only; how to render a **stable prefix** for prompt caching |
+
+## Pick a provider (recommended for first contact)
+
+```bash
+python examples/connect.py --list          # what is available
+python examples/connect.py --dry           # print endpoint/model/prompt, send nothing
+set DEEPSEEK_API_KEY=sk-...                # key stays in the environment, never in the repo
+python examples/connect.py --provider deepseek
+```
 
 ## Run the offline one
 

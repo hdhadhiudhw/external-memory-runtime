@@ -22,6 +22,22 @@ from .engine import Runtime
 from .model import RuleModel
 from .state import atomic_write_json
 
+def _force_utf8_output() -> None:
+    """Windows 的默认控制台编码是 cp1252，打印中文/emoji 会 UnicodeEncodeError。
+
+    为什么必须在进程启动时做：pytest 的 capsys 会替换 sys.stdout，
+    进程内测试永远碰不到这条路径——本地全绿、CI 的 Windows 腿全红。
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+        except Exception:
+            pass
+
+
+_force_utf8_output()
+
+
 GUIDED_QUESTIONS = [
     ("name", "你想让这个实例叫什么？"),
     ("remember", "它该记住你什么？"),

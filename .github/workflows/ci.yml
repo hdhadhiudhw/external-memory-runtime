@@ -9,6 +9,9 @@ on:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
     strategy:
       fail-fast: false
       matrix:
@@ -33,3 +36,12 @@ jobs:
 
       - name: Self-check (offline demo)
         run: python -m runtime demo
+
+      # Windows 回归：把控制台编码压回 cp1252，再跑一次 demo。
+      # 本地 pytest 全绿、CI 的 windows 腿全红就是这个坑（capsys 不经过真实编码路径）。
+      - name: Demo under a non-UTF8 console
+        shell: pwsh
+        run: |
+          $env:PYTHONIOENCODING = "cp1252"
+          $env:PYTHONUTF8 = "0"
+          python -m runtime demo

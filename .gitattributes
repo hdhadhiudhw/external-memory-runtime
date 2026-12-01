@@ -1,0 +1,6 @@
+# 统一换行，避免 Windows / Linux 上 diff 抖动
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.pdf binary

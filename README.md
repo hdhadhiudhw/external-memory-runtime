@@ -69,23 +69,6 @@ This repository is a minimal, runnable, testable implementation of those three p
 
 ---
 
-## Three layers, one contract
-
-```
-memory     what it remembers      — stable, auditable, persona-independent
-scheduler    when it may speak     — quiet hours, dedupe, delivered semantics
-psyche       what state it is in   — mood / drives / relation, and what they forbid
-```
-
-`psyche` is a pure function set: `step(state, events, now, params)` gives byte-identical
-output for identical input, `triggers(state)` turns state into **behaviour constraints**
-(not dashboard numbers), `render()` emits the four fixed prompt sections, and `unmapped()`
-lists what deliberately has no place in the mechanism.
-
-Every threshold is a **default the persona can override**; values that can only be
-explained by one specific character are deleted, not migrated. See
-[`docs/psyche-rules.md`](docs/psyche-rules.md).
-
 ## Six invariants (the core lives here, not in the prompt)
 
 ### 1. The watermark is a sequence number, not a timestamp
